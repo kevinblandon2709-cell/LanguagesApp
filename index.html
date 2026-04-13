@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Language App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body { font-family: Arial; background:#f7f7f7; text-align:center; }
+.card {
+  background:white; padding:20px; border-radius:20px;
+  max-width:400px; margin:20px auto;
+  box-shadow:0 5px 15px rgba(0,0,0,0.1);
+}
+button {
+  background:#58cc02; color:white; border:none;
+  padding:12px; margin:5px; border-radius:10px;
+  font-size:16px; width:80%;
+}
+input {
+  padding:10px; width:80%;
+  border-radius:10px; border:1px solid #ccc;
+}
+.progress-bar { width:100%; background:#ddd; border-radius:10px; }
+.progress { height:15px; background:#58cc02; width:0%; border-radius:10px; }
+</style>
+</head>
+
+<body>
+
+<div class="card" id="start">
+  <h2>Choose a language</h2>
+  <button onclick="start('english')">English</button>
+  <button onclick="start('spanish')">Spanish</button>
+  <button onclick="start('french')">French</button>
+</div>
+
+<div class="card" id="app" style="display:none;">
+  <p>XP: <span id="xp">0</span> | 🔥 <span id="streak">0</span></p>
+
+  <p>Daily Goal: <span id="goal">0</span>/100</p>
+  <div class="progress-bar"><div class="progress" id="progress"></div></div>
+
+  <p>Listen carefully...</p>
+
+  <button onclick="speakWord(1)">🔊 Normal</button>
+  <button onclick="speakWord(0.6)">🐢 Slow</button>
+  <button onclick="startVoice()">🎤 Speak</button>
+
+  <br><br>
+  <input id="answer" placeholder="Type what you hear">
+  <br><br>
+  <button onclick="check()">Check</button>
+
+  <p id="result"></p>
+  <p id="voiceResult"></p>
+</div>
+
+<script>
+
+// 🔊 Sounds
+let correctSound = new Audio("https://www.soundjay.com/buttons/sounds/button-4.mp3");
+let wrongSound = new Audio("https://www.soundjay.com/buttons/sounds/button-10.mp3");
+
+// 🧠 Words
+let words = {
+english: [
+["hello","yes","no","please","thanks","apple","dog","cat","food","water","milk","bread"],
+["school","teacher","student","family","friend","city","music","movie","game","computer","internet"],
+["technology","communication","development","experience","education","information","environment"]
+],
+spanish: [
+["hola","si","no","gracias","por favor","manzana","perro","gato","comida","agua","leche","pan"],
+["escuela","maestro","estudiante","familia","amigo","ciudad","musica","pelicula","juego","computadora"],
+["tecnologia","comunicacion","desarrollo","experiencia","educacion","informacion"]
+],
+french: [
+["bonjour","oui","non","merci","sil vous plait","pomme","chien","chat","nourriture","eau","lait","pain"],
+["ecole","professeur","etudiant","famille","ami","ville","musique","film","jeu","ordinateur"],
+["technologie","communication","developpement","experience","education","information"]
+]
+};
+
+// STATE
+let currentLanguage = localStorage.getItem("lang") || "";
+let xp = parseInt(localStorage.getItem("xp")) || 0;
+let streak = parseInt(localStorage.getItem("streak")) || 0;
+let level = parseInt(localStorage.getItem("level")) || 0;
+let correctStreak = 0;
+let wrongStreak = 0;
+let currentWord = "";
+let usedWords = []; // ✅ no repeat system
+
+// DAILY
+let dailyXP = parseInt(localStorage.getItem("dailyXP")) || 0;
+let today = new Date().toDateString();
+if(localStorage.getItem("date") !== today){
+  dailyXP = 0;
+  localStorage.setItem("date", today);
+}
+
+// START
+function start(lang){
+  currentLanguage = lang;
+  localStorage.setItem("lang", lang);
+
+  document.getElementById("start").style.display="none";
+  document.getElementById("app").style.display="block";
+
+  updateStats();
+  nextWord();
+}
+
+// LOAD
+window.onload = function(){
+  if(currentLanguage){
+    document.getElementById("start").style.display="none";
+    document.getElementById("app").style.display="block";
+    updateStats();
+    nextWord();
+  }
+}
+
+// 🔥 NEXT WORD (NO REPEATS)
+function nextWord(){
+  let list = words[currentLanguage][level];
+
+  if(usedWords.length === list.length){
+    usedWords = [];
+  }
+
+  let newWord;
+  do {
+    newWord = list[Math.floor(Math.random()*list.length)];
+  } while (usedWords.includes(newWord));
+
+  usedWords.push(newWord);
+  currentWord = newWord;
+
+  document.getElementById("answer").value="";
+  document.getElementById("result").innerText="";
+  document.getElementById("voiceResult").innerText="";
+}
+
+// 🔊 SPEAK
+function speakWord(speed = 1){
+  let utterance = new SpeechSynthesisUtterance(currentWord);
+
+  let voices = speechSynthesis.getVoices();
+  let voice = voices.find(v =>
+    currentLanguage==="spanish"?v.lang.includes("es"):
+    currentLanguage==="french"?v.lang.includes("fr"):
+    v.lang.includes("en")
+  );
+
+  if(voice) utterance.voice = voice;
+
+  utterance.rate = speed;
+  speechSynthesis.speak(utterance);
+}
+
+// 🎤 VOICE
+function startVoice(){
+  let recognition = new webkitSpeechRecognition();
+  recognition.lang = currentLanguage==="spanish"?"es-ES":
+                     currentLanguage==="french"?"fr-FR":"en-US";
+
+  recognition.start();
+  document.getElementById("voiceResult").innerText="🎤 Listening...";
+
+  recognition.onresult = function(e){
+    handleAnswer(e.results[0][0].transcript.toLowerCase(), true);
+  };
+}
+
+// CHECK
+function check(){
+  handleAnswer(document.getElementById("answer").value.toLowerCase(), false);
+}
+
+// LOGIC
+function handleAnswer(input, voice){
+  if(input === currentWord){
+    xp += 10;
+    dailyXP += 10;
+    correctStreak++;
+    wrongStreak = 0;
+    correctSound.play();
+
+    if(correctStreak >= 7 && level < words[currentLanguage].length - 1){
+      level++;
+      correctStreak = 0;
+      usedWords = []; // reset on level up
+    }
+
+    show("✅ Correct!", voice);
+
+  } else {
+    wrongStreak++;
+    correctStreak = 0;
+    wrongSound.play();
+
+    if(wrongStreak >= 5 && level > 0){
+      level--;
+      wrongStreak = 0;
+      usedWords = []; // reset on level down
+    }
+
+    show("❌ " + currentWord, voice);
+  }
+
+  save();
+  updateStats();
+  setTimeout(nextWord,1200);
+}
+
+function show(text, voice){
+  if(voice){
+    document.getElementById("voiceResult").innerText=text;
+  } else {
+    document.getElementById("result").innerText=text;
+  }
+}
+
+// SAVE
+function save(){
+  localStorage.setItem("xp", xp);
+  localStorage.setItem("streak", streak);
+  localStorage.setItem("level", level);
+  localStorage.setItem("dailyXP", dailyXP);
+}
+
+// UI
+function updateStats(){
+  document.getElementById("xp").innerText=xp;
+  document.getElementById("streak").innerText=streak;
+  document.getElementById("goal").innerText=dailyXP;
+
+  let percent = Math.min((dailyXP/100)*100,100);
+  document.getElementById("progress").style.width = percent+"%";
+}
+
+</script>
+
+</body>
+</html>
